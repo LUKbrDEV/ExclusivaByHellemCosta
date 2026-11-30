@@ -403,9 +403,9 @@
         <div id="adminDepartmentsList" class="dept-tags-wrap"></div>
       </div>
 
-      <!-- Configurações Rápidas (WhatsApp, Link de Checkout & Senha) -->
+      <!-- Configurações Rápidas (WhatsApp, Link de Checkout, Frete & Senha) -->
       <div id="adminSettingsBox" class="admin-settings hidden">
-        <h4>Configurações de Venda &amp; Checkout</h4>
+        <h4>Configurações de Venda, Frete &amp; Checkout</h4>
         <div class="settings-grid-4">
           <div>
             <label for="settingWhatsapp">WhatsApp para Pedidos (com DDD)</label>
@@ -413,16 +413,41 @@
           </div>
           <div>
             <label for="settingCheckoutUrl">URL de Checkout Externo (opcional)</label>
-            <input type="url" id="settingCheckoutUrl" placeholder="Ex: https://seu-checkout.com.br/pagar" />
+            <input type="url" id="settingCheckoutUrl" placeholder="Deixe vazio para usar Mercado Pago" />
           </div>
           <div>
             <label for="settingNewPassword">Nova Senha Admin (opcional)</label>
             <input type="password" id="settingNewPassword" placeholder="Manter atual" />
           </div>
-          <div class="settings-btn-wrap">
-            <button type="button" id="btnSaveSettings" class="btn-primary btn-sm">Salvar Ajustes</button>
+          <div>
+            <label for="settingFreeShippingMin">Frete Grátis acima de (R$)</label>
+            <input type="number" id="settingFreeShippingMin" step="0.01" min="0" placeholder="Ex: 350.00 (0 = desativado)" />
           </div>
         </div>
+
+        <div class="settings-grid-4" style="margin-top: 10px;">
+          <div>
+            <label for="settingShippingLocal">Frete Paracatu / Local (R$)</label>
+            <input type="number" id="settingShippingLocal" step="0.01" min="0" placeholder="Ex: 10.00" />
+          </div>
+          <div>
+            <label for="settingShippingState">Frete Minas Gerais - MG (R$)</label>
+            <input type="number" id="settingShippingState" step="0.01" min="0" placeholder="Ex: 19.90" />
+          </div>
+          <div>
+            <label for="settingShippingSoutheast">Frete Sudeste / DF / GO (R$)</label>
+            <input type="number" id="settingShippingSoutheast" step="0.01" min="0" placeholder="Ex: 24.90" />
+          </div>
+          <div>
+            <label for="settingShippingOther">Frete Demais Estados (R$)</label>
+            <input type="number" id="settingShippingOther" step="0.01" min="0" placeholder="Ex: 34.90" />
+          </div>
+        </div>
+
+        <div class="settings-btn-wrap" style="margin-top: 12px;">
+          <button type="button" id="btnSaveSettings" class="btn-primary btn-sm">Salvar Ajustes</button>
+        </div>
+      </div>
       </div>
 
       <div class="admin-layout">

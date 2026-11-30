@@ -17,7 +17,12 @@ let cart = [];
 let settings = {
   whatsapp: '5538999999999',
   checkoutUrl: '',
-  adminPassword: 'admin123'
+  adminPassword: 'admin123',
+  freeShippingMin: 350,
+  shippingLocal: 10,
+  shippingState: 19.9,
+  shippingSoutheast: 24.9,
+  shippingOther: 34.9
 };
 
 // Estado de UI
@@ -36,6 +41,14 @@ let detailState = {
 
 // Itens que vão para o Checkout Direto (pode ser 1 item direto ou toda a sacola)
 let checkoutItems = [];
+
+// Estado do Frete Calculado no Checkout
+let currentShipping = {
+  calculated: false,
+  cost: 0,
+  label: 'Informe o CEP para calcular',
+  estimate: ''
+};
 
 // Controle de busca de CEP
 let lastSearchedCep = '';
@@ -405,7 +418,7 @@ function validateDetailSelection() {
 }
 
 // =========================================================
-// Sacola de Compras & Checkout Direto no Site
+// Sacola de Compras, Cálculo de Frete & Checkout Direto
 // =========================================================
 
 function addItemToCart(product, size, qty = 1) {
@@ -488,14 +501,145 @@ function formatCepInput(value) {
   return `${digits.slice(0, 5)}-${digits.slice(5)}`;
 }
 
+function normalizeCityName(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
+}
+
+function calculateShippingForDestination({ cepDigits = '', city = '', state = '' } = {}) {
+  const subtotal = checkoutItems.reduce((sum, item) => sum + item.price * item.qty, 0);
+  const totalPairs = Math.max(1, checkoutItems.reduce((sum, item) => sum + (Number(item.qty) || 1), 0));
+  const cleanCep = String(cepDigits || '').replace(/\D/g, '');
+  const uf = String(state || '').trim().toUpperCase();
+  const normalizedCity = normalizeCityName(city);
+
+  if (cleanCep.length !== 8 && uf.length !== 2) {
+    currentShipping = {
+      calculated: false,
+      cost: 0,
+      label: 'Informe o CEP para calcular',
+      estimate: ''
+    };
+    renderCheckoutSummary();
+    return currentShipping;
+  }
+
+  const freeMin = Number(settings.freeShippingMin) || 0;
+  if (freeMin > 0 && subtotal >= freeMin) {
+    currentShipping = {
+      calculated: true,
+      cost: 0,
+      label: 'Frete Grátis',
+      estimate: uf === 'MG' ? '1 a 4 dias úteis' : '3 a 8 dias úteis'
+    };
+    renderCheckoutSummary();
+    return currentShipping;
+  }
+
+  // Adicional discreto por par extra acima de 1 par (R$ 4,00 por par adicional)
+  const extraPairsCost = totalPairs > 1 ? (totalPairs - 1) * 4 : 0;
+
+  let baseCost = Number(settings.shippingOther ?? 34.9);
+  let label = 'Entrega Nacional';
+  let estimate = '5 a 10 dias úteis';
+
+  const isLocalParacatu =
+    normalizedCity === 'paracatu' ||
+    cleanCep.startsWith('3860');
+
+  if (isLocalParacatu) {
+    baseCost = Number(settings.shippingLocal ?? 10);
+    label = 'Entrega Local (Paracatu)';
+    estimate = 'Até 1 dia útil';
+  } else if (uf === 'MG') {
+    baseCost = Number(settings.shippingState ?? 19.9);
+    label = 'Entrega Minas Gerais (MG)';
+    estimate = '2 a 5 dias úteis';
+  } else if (['SP', 'RJ', 'ES', 'DF', 'GO'].includes(uf)) {
+    baseCost = Number(settings.shippingSoutheast ?? 24.9);
+    label = `Entrega Regional (${uf})`;
+    estimate = '3 a 6 dias úteis';
+  } else if (uf) {
+    label = `Entrega Nacional (${uf})`;
+  }
+
+  const finalCost = Number((baseCost + (isLocalParacatu ? 0 : extraPairsCost)).toFixed(2));
+
+  currentShipping = {
+    calculated: true,
+    cost: finalCost,
+    label,
+    estimate
+  };
+
+  renderCheckoutSummary();
+  return currentShipping;
+}
+
+function renderCheckoutSummary() {
+  const summaryBox = document.getElementById('checkoutSummaryBox');
+  if (!summaryBox) return;
+
+  const subtotal = checkoutItems.reduce((sum, item) => sum + item.price * item.qty, 0);
+  const shippingCost = currentShipping.calculated ? currentShipping.cost : 0;
+  const grandTotal = subtotal + shippingCost;
+
+  let shippingValueHTML = '<span style="color: var(--text-muted); font-size: 0.84rem;">Informe o CEP</span>';
+  if (currentShipping.calculated) {
+    shippingValueHTML = currentShipping.cost === 0
+      ? '<strong style="color: var(--green-stock);">GRÁTIS</strong>'
+      : `<strong>${formatBRL(currentShipping.cost)}</strong>`;
+  }
+
+  const shippingSubLabel = currentShipping.calculated && currentShipping.estimate
+    ? ` (${escapeHtml(currentShipping.label)} &bull; ${escapeHtml(currentShipping.estimate)})`
+    : '';
+
+  summaryBox.innerHTML = `
+    ${checkoutItems.map(item => `
+      <div class="checkout-summary-line">
+        <span>${item.qty}x ${escapeHtml(item.name)} (Tam. ${item.size}) — <em>${item.inStock ? 'Estoque' : 'Por pedido'}</em></span>
+        <strong>${formatBRL(item.price * item.qty)}</strong>
+      </div>
+    `).join('')}
+    <div class="checkout-summary-line" style="border-top: 1px dashed var(--border); padding-top: 8px; margin-top: 6px;">
+      <span>Subtotal</span>
+      <strong>${formatBRL(subtotal)}</strong>
+    </div>
+    <div class="checkout-summary-line">
+      <span>Frete${shippingSubLabel}</span>
+      ${shippingValueHTML}
+    </div>
+    <div class="checkout-summary-total">
+      <span>Total com Frete</span>
+      <span>${formatBRL(grandTotal)}</span>
+    </div>
+  `;
+}
+
 async function lookupCepAddress(rawCep, { force = false } = {}) {
   const cepDigits = String(rawCep || '').replace(/\D/g, '');
   if (cepDigits.length !== 8) {
-    if (cepDigits.length === 0) setCepStatus('');
+    if (cepDigits.length === 0) {
+      setCepStatus('');
+      lastSearchedCep = '';
+      calculateShippingForDestination({});
+    }
     return;
   }
 
-  if (!force && cepDigits === lastSearchedCep) return;
+  if (!force && cepDigits === lastSearchedCep) {
+    calculateShippingForDestination({
+      cepDigits,
+      city: document.getElementById('chkCity')?.value || '',
+      state: document.getElementById('chkState')?.value || ''
+    });
+    return;
+  }
+
   lastSearchedCep = cepDigits;
 
   const streetInput = document.getElementById('chkStreet');
@@ -504,7 +648,7 @@ async function lookupCepAddress(rawCep, { force = false } = {}) {
   const stateInput = document.getElementById('chkState');
   const numberInput = document.getElementById('chkNumber');
 
-  setCepStatus('Buscando endereço pelo CEP...');
+  setCepStatus('Buscando endereço e calculando frete...');
 
   try {
     const res = await fetch(`https://viacep.com.br/ws/${cepDigits}/json/`);
@@ -512,7 +656,12 @@ async function lookupCepAddress(rawCep, { force = false } = {}) {
     const data = await res.json();
 
     if (data.erro) {
-      setCepStatus('CEP não encontrado. Preencha os campos manualmente.', 'error');
+      setCepStatus('CEP não encontrado. Preencha os campos e a UF para calcular o frete.', 'error');
+      calculateShippingForDestination({
+        cepDigits,
+        city: cityInput?.value || '',
+        state: stateInput?.value || ''
+      });
       return;
     }
 
@@ -521,7 +670,14 @@ async function lookupCepAddress(rawCep, { force = false } = {}) {
     if (cityInput && data.localidade) cityInput.value = data.localidade;
     if (stateInput && data.uf) stateInput.value = data.uf.toUpperCase();
 
-    setCepStatus('Endereço preenchido automaticamente. Informe o número.', 'success');
+    const shipping = calculateShippingForDestination({
+      cepDigits,
+      city: data.localidade || cityInput?.value || '',
+      state: data.uf || stateInput?.value || ''
+    });
+
+    const freteTexto = shipping.cost === 0 ? 'Frete Grátis' : `Frete: ${formatBRL(shipping.cost)}`;
+    setCepStatus(`Endereço localizado (${freteTexto}). Informe o número.`, 'success');
 
     if (numberInput && !numberInput.value.trim()) {
       numberInput.focus();
@@ -529,6 +685,11 @@ async function lookupCepAddress(rawCep, { force = false } = {}) {
   } catch (err) {
     console.error('Erro ao buscar CEP:', err);
     setCepStatus('Não foi possível consultar o CEP agora. Preencha manualmente.', 'error');
+    calculateShippingForDestination({
+      cepDigits,
+      city: cityInput?.value || '',
+      state: stateInput?.value || ''
+    });
   }
 }
 
@@ -570,28 +731,21 @@ function openSiteCheckout(itemsList) {
   }
 
   checkoutItems = itemsList;
-  const total = checkoutItems.reduce((sum, item) => sum + item.price * item.qty, 0);
+  currentShipping = {
+    calculated: false,
+    cost: 0,
+    label: 'Informe o CEP para calcular',
+    estimate: ''
+  };
 
-  const summaryBox = document.getElementById('checkoutSummaryBox');
-  summaryBox.innerHTML = `
-    ${checkoutItems.map(item => `
-      <div class="checkout-summary-line">
-        <span>${item.qty}x ${escapeHtml(item.name)} (Tam. ${item.size}) — <em>${item.inStock ? 'Estoque' : 'Por pedido'}</em></span>
-        <strong>${formatBRL(item.price * item.qty)}</strong>
-      </div>
-    `).join('')}
-    <div class="checkout-summary-total">
-      <span>Total do Pedido</span>
-      <span>${formatBRL(total)}</span>
-    </div>
-  `;
+  renderCheckoutSummary();
 
   const noticeEl = document.getElementById('externalCheckoutNotice');
   if (settings.checkoutUrl) {
     noticeEl.textContent = 'Ao confirmar, você será redirecionada para o ambiente seguro de pagamento.';
     noticeEl.classList.remove('hidden');
   } else {
-    noticeEl.textContent = 'Ao confirmar, você será redirecionada para o checkout do Mercado Pago com todos os itens.';
+    noticeEl.textContent = 'Ao confirmar, você será redirecionada para o checkout do Mercado Pago com os itens e o frete inclusos.';
     noticeEl.classList.remove('hidden');
   }
 
@@ -602,11 +756,11 @@ function openSiteCheckout(itemsList) {
 
   const currentCep = document.getElementById('chkCep')?.value || '';
   if (currentCep.replace(/\D/g, '').length === 8) {
-    lookupCepAddress(currentCep);
+    lookupCepAddress(currentCep, { force: true });
   }
 }
 
-function sendOrderToWhatsApp(itemsList, customerData = null) {
+function sendOrderToWhatsApp(itemsList, customerData = null, shippingData = null) {
   const lines = [
     'Olá! Gostaria de fazer um pedido na *EXCLUSIVA - By Hellem Costa*:',
     ''
@@ -618,8 +772,16 @@ function sendOrderToWhatsApp(itemsList, customerData = null) {
     lines.push(`  Tam: *${item.size}* | Qtd: ${item.qty} | ${statusText} | Prazo: ${item.deliveryTime || 'A combinar'} — *${formatBRL(item.price * item.qty)}*`);
   });
 
-  const total = itemsList.reduce((acc, item) => acc + item.price * item.qty, 0);
+  const subtotal = itemsList.reduce((acc, item) => acc + item.price * item.qty, 0);
+  const shippingCost = shippingData && shippingData.calculated ? Number(shippingData.cost) : 0;
+  const total = subtotal + shippingCost;
+
   lines.push('');
+  lines.push(`*Subtotal:* ${formatBRL(subtotal)}`);
+  if (shippingData && shippingData.calculated) {
+    const freteStr = shippingCost === 0 ? 'Grátis' : formatBRL(shippingCost);
+    lines.push(`*Frete (${shippingData.label}):* ${freteStr}`);
+  }
   lines.push(`*Total estimado:* ${formatBRL(total)}`);
 
   if (customerData) {
@@ -666,6 +828,22 @@ function openAdminPanel() {
   document.getElementById('adminLoginModal').classList.add('hidden');
   document.getElementById('settingWhatsapp').value = settings.whatsapp || '';
   document.getElementById('settingCheckoutUrl').value = settings.checkoutUrl || '';
+
+  const freeMinEl = document.getElementById('settingFreeShippingMin');
+  if (freeMinEl) freeMinEl.value = settings.freeShippingMin ?? 350;
+
+  const localEl = document.getElementById('settingShippingLocal');
+  if (localEl) localEl.value = settings.shippingLocal ?? 10;
+
+  const stateEl = document.getElementById('settingShippingState');
+  if (stateEl) stateEl.value = settings.shippingState ?? 19.9;
+
+  const southeastEl = document.getElementById('settingShippingSoutheast');
+  if (southeastEl) southeastEl.value = settings.shippingSoutheast ?? 24.9;
+
+  const otherEl = document.getElementById('settingShippingOther');
+  if (otherEl) otherEl.value = settings.shippingOther ?? 34.9;
+
   resetProductForm();
   renderAdminProductsList();
   document.getElementById('adminPanelModal').classList.remove('hidden');
@@ -1102,7 +1280,7 @@ function bindEvents() {
     renderCart();
   });
 
-  // Busca automática de endereço pelo CEP no checkout
+  // Busca automática de endereço pelo CEP e cálculo de frete no checkout
   const cepInput = document.getElementById('chkCep');
   if (cepInput) {
     cepInput.addEventListener('input', e => {
@@ -1115,6 +1293,7 @@ function bindEvents() {
         cepDebounceTimer = setTimeout(() => lookupCepAddress(formatted), 250);
       } else {
         setCepStatus('');
+        calculateShippingForDestination({});
       }
     });
 
@@ -1123,10 +1302,28 @@ function bindEvents() {
     });
   }
 
+  const cityInput = document.getElementById('chkCity');
+  if (cityInput) {
+    cityInput.addEventListener('blur', () => {
+      calculateShippingForDestination({
+        cepDigits: document.getElementById('chkCep')?.value || '',
+        city: cityInput.value,
+        state: document.getElementById('chkState')?.value || ''
+      });
+    });
+  }
+
   const stateInput = document.getElementById('chkState');
   if (stateInput) {
     stateInput.addEventListener('input', e => {
       e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2);
+      if (e.target.value.length === 2) {
+        calculateShippingForDestination({
+          cepDigits: document.getElementById('chkCep')?.value || '',
+          city: document.getElementById('chkCity')?.value || '',
+          state: e.target.value
+        });
+      }
     });
   }
 
@@ -1138,6 +1335,15 @@ function bindEvents() {
     const originalText = submitBtn ? submitBtn.textContent : '';
 
     const customer = getCheckoutCustomerData();
+
+    // Garante que o frete esteja calculado antes de enviar
+    if (!currentShipping.calculated) {
+      calculateShippingForDestination({
+        cepDigits: customer.cep,
+        city: customer.city,
+        state: customer.state
+      });
+    }
 
     if (settings.checkoutUrl) {
       showToast('Redirecionando para o checkout configurado...');
@@ -1162,7 +1368,8 @@ function bindEvents() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           items: checkoutItems,
-          customer
+          customer,
+          shipping: currentShipping
         })
       });
 
@@ -1189,7 +1396,7 @@ function bindEvents() {
     } finally {
       if (submitBtn) {
         submitBtn.disabled = false;
-        submitBtn.textContent = originalText || 'Confirmar Pedido';
+        submitBtn.textContent = originalText || 'Confirmar Pedido Agora';
       }
     }
   });
@@ -1267,12 +1474,29 @@ function bindEvents() {
     const newWhats = document.getElementById('settingWhatsapp').value.trim();
     const newCheckout = document.getElementById('settingCheckoutUrl').value.trim();
     const newPass = document.getElementById('settingNewPassword').value.trim();
+
     if (newWhats) settings.whatsapp = newWhats;
     settings.checkoutUrl = newCheckout;
     if (newPass) settings.adminPassword = newPass;
+
+    const freeMinVal = parseFloat(document.getElementById('settingFreeShippingMin')?.value);
+    if (!isNaN(freeMinVal) && freeMinVal >= 0) settings.freeShippingMin = freeMinVal;
+
+    const localVal = parseFloat(document.getElementById('settingShippingLocal')?.value);
+    if (!isNaN(localVal) && localVal >= 0) settings.shippingLocal = localVal;
+
+    const stateVal = parseFloat(document.getElementById('settingShippingState')?.value);
+    if (!isNaN(stateVal) && stateVal >= 0) settings.shippingState = stateVal;
+
+    const southeastVal = parseFloat(document.getElementById('settingShippingSoutheast')?.value);
+    if (!isNaN(southeastVal) && southeastVal >= 0) settings.shippingSoutheast = southeastVal;
+
+    const otherVal = parseFloat(document.getElementById('settingShippingOther')?.value);
+    if (!isNaN(otherVal) && otherVal >= 0) settings.shippingOther = otherVal;
+
     saveSettings();
     document.getElementById('settingNewPassword').value = '';
-    showToast('Configurações da loja salvas!');
+    showToast('Configurações de venda e frete salvas!');
   });
 
   // Alternância Em Estoque / Por Pedido no Form Admin

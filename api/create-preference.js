@@ -1,4 +1,5 @@
-export default async function handler(req, res) {
+// api/create-preference.js
+module.exports = async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Método não permitido' });
   }
@@ -9,7 +10,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { items, customer } = req.body || {};
+    const { items, customer, shipping } = req.body || {};
 
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ error: 'Carrinho vazio' });
@@ -28,13 +29,31 @@ export default async function handler(req, res) {
       unit_price: Number(Number(item.price).toFixed(2))
     }));
 
+    const shippingCost = Math.max(0, Number(shipping?.cost) || 0);
     const phoneDigits = String(customer?.phone || '').replace(/\D/g, '');
+    const cepDigits = String(customer?.cep || '').replace(/\D/g, '');
+
     const preferenceBody = {
       items: mpItems,
       payer: {
         name: customer?.name || 'Cliente',
-        phone: phoneDigits ? { number: phoneDigits } : undefined
+        phone: phoneDigits ? { number: phoneDigits } : undefined,
+        address: cepDigits
+          ? {
+              zip_code: cepDigits,
+              street_name: customer?.street || '',
+              street_number: customer?.number || ''
+            }
+          : undefined
       },
+      ...(shippingCost > 0
+        ? {
+            shipments: {
+              mode: 'not_specified',
+              cost: Number(shippingCost.toFixed(2))
+            }
+          }
+        : {}),
       external_reference: `exclusiva-${Date.now()}`,
       statement_descriptor: 'EXCLUSIVA HC',
       ...(origin
@@ -76,4 +95,4 @@ export default async function handler(req, res) {
     console.error('Erro em /api/create-preference:', err);
     return res.status(500).json({ error: 'Falha interna ao comunicar com o Mercado Pago' });
   }
-}
+};
