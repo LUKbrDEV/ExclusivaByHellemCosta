@@ -301,7 +301,8 @@
         <div class="form-row">
           <div>
             <label for="chkCep">CEP *</label>
-            <input type="text" id="chkCep" placeholder="00000-000" required />
+            <input type="text" id="chkCep" maxlength="9" placeholder="00000-000" required />
+            <small id="chkCepStatus" class="cep-status-msg hidden"></small>
           </div>
           <div>
             <label for="chkPayment">Forma de Pagamento Preferida</label>
@@ -313,9 +314,37 @@
           </div>
         </div>
 
-        <div>
-          <label for="chkAddress">Endereço Completo para Entrega *</label>
-          <input type="text" id="chkAddress" placeholder="Rua, número, bairro, cidade - UF" required />
+        <div class="form-row">
+          <div>
+            <label for="chkStreet">Rua / Logradouro *</label>
+            <input type="text" id="chkStreet" placeholder="Ex.: Rua da Contagem" required />
+          </div>
+          <div>
+            <label for="chkNumber">Número *</label>
+            <input type="text" id="chkNumber" placeholder="Ex.: 120" required />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div>
+            <label for="chkNeighborhood">Bairro *</label>
+            <input type="text" id="chkNeighborhood" placeholder="Ex.: Centro" required />
+          </div>
+          <div>
+            <label for="chkComplement">Complemento</label>
+            <input type="text" id="chkComplement" placeholder="Apto, bloco, casa, referência..." />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div>
+            <label for="chkCity">Cidade *</label>
+            <input type="text" id="chkCity" placeholder="Ex.: Paracatu" required />
+          </div>
+          <div>
+            <label for="chkState">UF *</label>
+            <input type="text" id="chkState" maxlength="2" placeholder="MG" style="text-transform: uppercase;" required />
+          </div>
         </div>
 
         <div id="externalCheckoutNotice" class="checkout-gateway-note hidden"></div>

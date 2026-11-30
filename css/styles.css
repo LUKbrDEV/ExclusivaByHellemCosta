@@ -1710,3 +1710,23 @@ button, input, select, textarea {
     text-align: left;
   }
 }
+.cep-status-msg {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.cep-status-msg.error {
+  color: #c62828;
+}
+
+.cep-status-msg.success {
+  color: var(--green-stock);
+}
+
+@media (max-width: 600px) {
+  .checkout-modal-box .form-row {
+    grid-template-columns: 1fr;
+  }
+}

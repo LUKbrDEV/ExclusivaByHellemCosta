@@ -37,6 +37,10 @@ let detailState = {
 // Itens que vão para o Checkout Direto (pode ser 1 item direto ou toda a sacola)
 let checkoutItems = [];
 
+// Controle de busca de CEP
+let lastSearchedCep = '';
+let cepDebounceTimer = null;
+
 // Inicialização
 document.addEventListener('DOMContentLoaded', () => {
   loadState();
@@ -466,6 +470,99 @@ function renderCart() {
   `).join('');
 }
 
+function setCepStatus(message, type = '') {
+  const el = document.getElementById('chkCepStatus');
+  if (!el) return;
+  if (!message) {
+    el.textContent = '';
+    el.className = 'cep-status-msg hidden';
+    return;
+  }
+  el.textContent = message;
+  el.className = `cep-status-msg ${type}`;
+}
+
+function formatCepInput(value) {
+  const digits = String(value || '').replace(/\D/g, '').slice(0, 8);
+  if (digits.length <= 5) return digits;
+  return `${digits.slice(0, 5)}-${digits.slice(5)}`;
+}
+
+async function lookupCepAddress(rawCep, { force = false } = {}) {
+  const cepDigits = String(rawCep || '').replace(/\D/g, '');
+  if (cepDigits.length !== 8) {
+    if (cepDigits.length === 0) setCepStatus('');
+    return;
+  }
+
+  if (!force && cepDigits === lastSearchedCep) return;
+  lastSearchedCep = cepDigits;
+
+  const streetInput = document.getElementById('chkStreet');
+  const neighborhoodInput = document.getElementById('chkNeighborhood');
+  const cityInput = document.getElementById('chkCity');
+  const stateInput = document.getElementById('chkState');
+  const numberInput = document.getElementById('chkNumber');
+
+  setCepStatus('Buscando endereço pelo CEP...');
+
+  try {
+    const res = await fetch(`https://viacep.com.br/ws/${cepDigits}/json/`);
+    if (!res.ok) throw new Error('Falha na consulta do CEP');
+    const data = await res.json();
+
+    if (data.erro) {
+      setCepStatus('CEP não encontrado. Preencha os campos manualmente.', 'error');
+      return;
+    }
+
+    if (streetInput && data.logradouro) streetInput.value = data.logradouro;
+    if (neighborhoodInput && data.bairro) neighborhoodInput.value = data.bairro;
+    if (cityInput && data.localidade) cityInput.value = data.localidade;
+    if (stateInput && data.uf) stateInput.value = data.uf.toUpperCase();
+
+    setCepStatus('Endereço preenchido automaticamente. Informe o número.', 'success');
+
+    if (numberInput && !numberInput.value.trim()) {
+      numberInput.focus();
+    }
+  } catch (err) {
+    console.error('Erro ao buscar CEP:', err);
+    setCepStatus('Não foi possível consultar o CEP agora. Preencha manualmente.', 'error');
+  }
+}
+
+function getCheckoutCustomerData() {
+  const street = document.getElementById('chkStreet')?.value.trim() || '';
+  const number = document.getElementById('chkNumber')?.value.trim() || '';
+  const complement = document.getElementById('chkComplement')?.value.trim() || '';
+  const neighborhood = document.getElementById('chkNeighborhood')?.value.trim() || '';
+  const city = document.getElementById('chkCity')?.value.trim() || '';
+  const state = (document.getElementById('chkState')?.value.trim() || '').toUpperCase();
+
+  const streetAndNumber = [street, number ? `nº ${number}` : ''].filter(Boolean).join(', ');
+  const fullAddress = [
+    streetAndNumber,
+    complement,
+    neighborhood,
+    city && state ? `${city}/${state}` : (city || state)
+  ].filter(Boolean).join(' - ');
+
+  return {
+    name: document.getElementById('chkName').value.trim(),
+    phone: document.getElementById('chkPhone').value.trim(),
+    cep: document.getElementById('chkCep').value.trim(),
+    street,
+    number,
+    complement,
+    neighborhood,
+    city,
+    state,
+    payment: document.getElementById('chkPayment').value,
+    address: fullAddress
+  };
+}
+
 function openSiteCheckout(itemsList) {
   if (!itemsList || itemsList.length === 0) {
     showToast('Sua sacola está vazia.');
@@ -498,9 +595,15 @@ function openSiteCheckout(itemsList) {
     noticeEl.classList.remove('hidden');
   }
 
+  setCepStatus('');
   document.getElementById('productDetailModal').classList.add('hidden');
   closeCartDrawer();
   document.getElementById('siteCheckoutModal').classList.remove('hidden');
+
+  const currentCep = document.getElementById('chkCep')?.value || '';
+  if (currentCep.replace(/\D/g, '').length === 8) {
+    lookupCepAddress(currentCep);
+  }
 }
 
 function sendOrderToWhatsApp(itemsList, customerData = null) {
@@ -524,7 +627,8 @@ function sendOrderToWhatsApp(itemsList, customerData = null) {
     lines.push('*Dados para Entrega:*');
     lines.push(`Nome: ${customerData.name}`);
     lines.push(`Telefone: ${customerData.phone}`);
-    lines.push(`CEP: ${customerData.cep} — ${customerData.address}`);
+    lines.push(`CEP: ${customerData.cep}`);
+    lines.push(`Endereço: ${customerData.address}`);
     lines.push(`Pagamento: ${customerData.payment}`);
   }
 
@@ -998,6 +1102,34 @@ function bindEvents() {
     renderCart();
   });
 
+  // Busca automática de endereço pelo CEP no checkout
+  const cepInput = document.getElementById('chkCep');
+  if (cepInput) {
+    cepInput.addEventListener('input', e => {
+      const formatted = formatCepInput(e.target.value);
+      e.target.value = formatted;
+
+      clearTimeout(cepDebounceTimer);
+      const digits = formatted.replace(/\D/g, '');
+      if (digits.length === 8) {
+        cepDebounceTimer = setTimeout(() => lookupCepAddress(formatted), 250);
+      } else {
+        setCepStatus('');
+      }
+    });
+
+    cepInput.addEventListener('blur', e => {
+      lookupCepAddress(e.target.value);
+    });
+  }
+
+  const stateInput = document.getElementById('chkState');
+  if (stateInput) {
+    stateInput.addEventListener('input', e => {
+      e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2);
+    });
+  }
+
   // Confirmação do Checkout Direto no Site (Mercado Pago via /api/create-preference)
   document.getElementById('siteCheckoutForm').addEventListener('submit', async e => {
     e.preventDefault();
@@ -1005,13 +1137,7 @@ function bindEvents() {
     const submitBtn = e.target.querySelector('button[type="submit"]');
     const originalText = submitBtn ? submitBtn.textContent : '';
 
-    const customer = {
-      name: document.getElementById('chkName').value.trim(),
-      phone: document.getElementById('chkPhone').value.trim(),
-      cep: document.getElementById('chkCep').value.trim(),
-      payment: document.getElementById('chkPayment').value,
-      address: document.getElementById('chkAddress').value.trim()
-    };
+    const customer = getCheckoutCustomerData();
 
     if (settings.checkoutUrl) {
       showToast('Redirecionando para o checkout configurado...');
