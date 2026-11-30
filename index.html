@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EXCLUSIVA — By Hellem Costa | Calçados Femininos</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Montserrat:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+
+  <!-- Barra de Aviso Superior -->
+  <div class="top-bar">
+    <span>Envio para todo o Brasil &bull; Atendimento exclusivo via WhatsApp &bull; Numerações do 33 ao 42</span>
+  </div>
+
+  <!-- Cabeçalho Principal -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#vitrine" class="brand" aria-label="EXCLUSIVA By Hellem Costa">
+        <svg class="brand-svg" viewBox="0 0 260 96" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <g stroke="currentColor" stroke-width="3.2" stroke-linecap="square">
+            <path d="M104 12 H128"/>
+            <path d="M104 26 H124"/>
+            <path d="M104 40 H134"/>
+            <path d="M104 26 V40"/>
+            <path d="M123 12 L148 40"/>
+            <path d="M148 12 L123 40"/>
+          </g>
+          <text x="130" y="68" text-anchor="middle" fill="currentColor" font-family="Montserrat, sans-serif" font-size="22" font-weight="300" letter-spacing="6.5">EXCLUSIV&#923;</text>
+          <text x="130" y="84" text-anchor="middle" fill="currentColor" font-family="Montserrat, sans-serif" font-size="8" font-weight="400" letter-spacing="3.8" opacity="0.88">BY HELLEM COSTA</text>
+        </svg>
+      </a>
+
+      <nav class="header-actions">
+        <a href="#vitrine" class="nav-link">Coleção</a>
+        <button type="button" id="btnOpenAdmin" class="btn-ghost">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <rect x="3" y="11" width="18" height="11" rx="2"/>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+          </svg>
+          Área Admin
+        </button>
+        <button type="button" id="btnOpenCart" class="btn-cart" aria-label="Abrir sacola">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M6 7h12l1 13H5L6 7z"/>
+            <path d="M9 7V5a3 3 0 0 1 6 0v2"/>
+          </svg>
+          <span>Sacola</span>
+          <span id="cartBadge" class="cart-badge">0</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Banner Editorial -->
+  <section class="hero">
+    <div class="container hero-content">
+      <p class="hero-eyebrow">CURADORIA EM CALÇADOS FEMININOS</p>
+      <h1 class="hero-title">Elegância em cada passo, pensada para você.</h1>
+      <p class="hero-subtitle">Scarpins, sandálias, botas e modelos selecionados com acabamento impecável e numeração completa.</p>
+      <a href="#vitrine" class="btn-primary">Explorar Vitrine</a>
+    </div>
+  </section>
+
+  <!-- Barra de Filtros -->
+  <main id="vitrine" class="container main-section">
+    <div class="filters-bar">
+      <div class="search-box">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="8"/>
+          <path d="M21 21l-4.35-4.35"/>
+        </svg>
+        <input type="text" id="filterSearch" placeholder="Buscar modelo, cor ou marca..." />
+      </div>
+
+      <div class="filter-controls">
+        <select id="filterCategory" aria-label="Filtrar por categoria">
+          <option value="">Todas as Categorias</option>
+          <option value="Scarpin">Scarpin</option>
+          <option value="Sandália">Sandália</option>
+          <option value="Bota">Bota</option>
+          <option value="Mule">Mule</option>
+          <option value="Rasteira">Rasteira</option>
+          <option value="Tênis">Tênis</option>
+        </select>
+
+        <select id="filterBrand" aria-label="Filtrar por marca">
+          <option value="">Todas as Marcas</option>
+        </select>
+
+        <select id="filterSort" aria-label="Ordenar produtos">
+          <option value="recent">Mais Recentes</option>
+          <option value="price-asc">Menor Preço</option>
+          <option value="price-desc">Maior Preço</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Filtro Rápido de Numeração -->
+    <div class="size-filter-bar">
+      <span class="size-filter-label">Numeração:</span>
+      <div id="sizeFilterChips" class="size-chips">
+        <button type="button" class="size-chip active" data-size="">Todos</button>
+        <button type="button" class="size-chip" data-size="33">33</button>
+        <button type="button" class="size-chip" data-size="34">34</button>
+        <button type="button" class="size-chip" data-size="35">35</button>
+        <button type="button" class="size-chip" data-size="36">36</button>
+        <button type="button" class="size-chip" data-size="37">37</button>
+        <button type="button" class="size-chip" data-size="38">38</button>
+        <button type="button" class="size-chip" data-size="39">39</button>
+        <button type="button" class="size-chip" data-size="40">40</button>
+      </div>
+      <span id="resultsCount" class="results-count">0 modelos</span>
+    </div>
+
+    <!-- Grade de Produtos -->
+    <div id="productsGrid" class="products-grid"></div>
+
+    <!-- Estado Vazio -->
+    <div id="emptyState" class="empty-state hidden">
+      <h3>Nenhum calçado encontrado</h3>
+      <p>Tente limpar os filtros ou buscar por outro modelo e numeração.</p>
+      <button type="button" id="btnResetFilters" class="btn-secondary">Limpar Filtros</button>
+    </div>
+  </main>
+
+  <!-- Rodapé -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <svg class="brand-svg footer-svg" viewBox="0 0 260 96" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <g stroke="currentColor" stroke-width="3.2" stroke-linecap="square">
+            <path d="M104 12 H128"/>
+            <path d="M104 26 H124"/>
+            <path d="M104 40 H134"/>
+            <path d="M104 26 V40"/>
+            <path d="M123 12 L148 40"/>
+            <path d="M148 12 L123 40"/>
+          </g>
+          <text x="130" y="68" text-anchor="middle" fill="currentColor" font-family="Montserrat, sans-serif" font-size="22" font-weight="300" letter-spacing="6.5">EXCLUSIV&#923;</text>
+          <text x="130" y="84" text-anchor="middle" fill="currentColor" font-family="Montserrat, sans-serif" font-size="8" font-weight="400" letter-spacing="3.8" opacity="0.88">BY HELLEM COSTA</text>
+        </svg>
+        <p class="footer-tagline">Calçados femininos selecionados com sofisticação, conforto e exclusividade.</p>
+      </div>
+      <div class="footer-info">
+        <p>Atendimento & Pedidos Online</p>
+        <small>&copy; 2026 EXCLUSIVA — By Hellem Costa. Todos os direitos reservados.</small>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Gaveta da Sacola -->
+  <div id="cartOverlay" class="overlay hidden"></div>
+  <aside id="cartDrawer" class="drawer" aria-hidden="true">
+    <div class="drawer-header">
+      <h2>Sua Sacola</h2>
+      <button type="button" id="btnCloseCart" class="btn-icon" aria-label="Fechar sacola">&times;</button>
+    </div>
+    <div id="cartItems" class="drawer-body"></div>
+    <div class="drawer-footer">
+      <div class="cart-summary-row">
+        <span>Subtotal</span>
+        <strong id="cartSubtotal">R$ 0,00</strong>
+      </div>
+      <button type="button" id="btnCheckoutWhatsApp" class="btn-primary btn-full">
+        Finalizar Pedido pelo WhatsApp
+      </button>
+    </div>
+  </aside>
+
+  <!-- Modal de Galeria Ampliada (Lightbox) -->
+  <div id="galleryModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close="galleryModal"></div>
+    <div class="modal-box gallery-modal-box">
+      <button type="button" class="modal-close" data-close="galleryModal">&times;</button>
+      <div class="gallery-viewer">
+        <button type="button" id="galleryPrev" class="gallery-nav prev" aria-label="Foto anterior">&#8249;</button>
+        <img id="galleryMainImg" src="" alt="Visualização do calçado" />
+        <button type="button" id="galleryNext" class="gallery-nav next" aria-label="Próxima foto">&#8250;</button>
+      </div>
+      <div class="gallery-details">
+        <span id="galleryBrand" class="product-brand"></span>
+        <h3 id="galleryTitle"></h3>
+        <p id="galleryPrice" class="product-price"></p>
+        <p id="galleryDesc" class="gallery-desc"></p>
+        <div id="galleryThumbs" class="gallery-thumbs"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de Login Admin -->
+  <div id="adminLoginModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close="adminLoginModal"></div>
+    <div class="modal-box login-modal-box">
+      <button type="button" class="modal-close" data-close="adminLoginModal">&times;</button>
+      <div class="login-header">
+        <span class="badge-burgundy">PAINEL GERENCIAL</span>
+        <h3>Acesso Administrativo</h3>
+        <p>Digite a senha para cadastrar, editar ou remover calçados.</p>
+      </div>
+      <form id="adminLoginForm" class="stack-form">
+        <label for="adminPasswordInput">Senha de Acesso</label>
+        <input type="password" id="adminPasswordInput" placeholder="Digite sua senha..." required />
+        <p id="loginErrorMsg" class="error-text hidden">Senha incorreta. Tente novamente.</p>
+        <button type="submit" class="btn-primary btn-full">Entrar no Painel</button>
+        <button type="button" id="btnQuickDemoLogin" class="btn-link">Usar senha padrão (admin123)</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Completo do Painel Admin -->
+  <div id="adminPanelModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close="adminPanelModal"></div>
+    <div class="modal-box admin-modal-box">
+      <div class="admin-topbar">
+        <div>
+          <span class="badge-burgundy">EXCLUSIVA ADMIN</span>
+          <h2>Gerenciar Catálogo de Calçados</h2>
+        </div>
+        <div class="admin-topbar-actions">
+          <button type="button" id="btnToggleSettings" class="btn-secondary btn-sm">Configurações</button>
+          <button type="button" id="btnLogoutAdmin" class="btn-secondary btn-sm">Sair</button>
+          <button type="button" class="modal-close-inline" data-close="adminPanelModal">&times;</button>
+        </div>
+      </div>
+
+      <!-- Configurações Rápidas (WhatsApp & Senha) -->
+      <div id="adminSettingsBox" class="admin-settings hidden">
+        <h4>Configurações da Loja</h4>
+        <div class="settings-grid">
+          <div>
+            <label for="settingWhatsapp">WhatsApp para Pedidos (com DDD)</label>
+            <input type="text" id="settingWhatsapp" placeholder="Ex: 5538999999999" />
+          </div>
+          <div>
+            <label for="settingNewPassword">Nova Senha do Admin (opcional)</label>
+            <input type="password" id="settingNewPassword" placeholder="Deixe em branco para manter" />
+          </div>
+          <div class="settings-btn-wrap">
+            <button type="button" id="btnSaveSettings" class="btn-primary btn-sm">Salvar Ajustes</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="admin-layout">
+        <!-- Formulário de Cadastro / Edição -->
+        <form id="productForm" class="admin-form-card">
+          <div class="form-title-row">
+            <h3 id="formModeTitle">Cadastrar Novo Calçado</h3>
+            <button type="button" id="btnCancelEdit" class="btn-link hidden">Cancelar edição</button>
+          </div>
+          <input type="hidden" id="prodId" />
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="prodName">Nome do Modelo *</label>
+              <input type="text" id="prodName" placeholder="Ex: Scarpin Verniz Borgonha" required />
+            </div>
+            <div class="form-group">
+              <label for="prodBrand">Marca *</label>
+              <input type="text" id="prodBrand" placeholder="Ex: Schutz, Arezzo, Exclusiva..." required />
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="prodCategory">Categoria *</label>
+              <select id="prodCategory" required>
+                <option value="Scarpin">Scarpin</option>
+                <option value="Sandália">Sandália</option>
+                <option value="Bota">Bota</option>
+                <option value="Mule">Mule</option>
+                <option value="Rasteira">Rasteira</option>
+                <option value="Tênis">Tênis</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="prodPrice">Preço (R$) *</label>
+              <input type="number" id="prodPrice" step="0.01" min="0" placeholder="249.90" required />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Numerações Disponíveis *</label>
+            <div id="adminSizeCheckboxes" class="admin-size-grid">
+              <label class="size-check"><input type="checkbox" value="33"><span>33</span></label>
+              <label class="size-check"><input type="checkbox" value="34"><span>34</span></label>
+              <label class="size-check"><input type="checkbox" value="35" checked><span>35</span></label>
+              <label class="size-check"><input type="checkbox" value="36" checked><span>36</span></label>
+              <label class="size-check"><input type="checkbox" value="37" checked><span>37</span></label>
+              <label class="size-check"><input type="checkbox" value="38" checked><span>38</span></label>
+              <label class="size-check"><input type="checkbox" value="39"><span>39</span></label>
+              <label class="size-check"><input type="checkbox" value="40"><span>40</span></label>
+              <label class="size-check"><input type="checkbox" value="41"><span>41</span></label>
+              <label class="size-check"><input type="checkbox" value="42"><span>42</span></label>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="prodDesc">Descrição / Detalhes (Salto, Material, Cor)</label>
+            <textarea id="prodDesc" rows="2" placeholder="Ex: Salto fino 9cm, acabamento em verniz macio, palmilha confort."></textarea>
+          </div>
+
+          <!-- Upload e Gerenciamento de Várias Fotos -->
+          <div class="form-group">
+            <label>Fotos do Anúncio (adicione quantas quiser) *</label>
+            <div class="photo-inputs">
+              <label class="file-upload-btn">
+                <input type="file" id="prodFileUpload" accept="image/*" multiple />
+                <span>+ Selecionar Fotos do Dispositivo</span>
+              </label>
+              <div class="url-add-row">
+                <input type="url" id="prodPhotoUrlInput" placeholder="Ou cole a URL de uma imagem e clique em Adicionar" />
+                <button type="button" id="btnAddPhotoUrl" class="btn-secondary btn-sm">Adicionar URL</button>
+              </div>
+            </div>
+            <div id="adminPhotosPreview" class="admin-photos-preview"></div>
+          </div>
+
+          <button type="submit" id="btnSubmitProduct" class="btn-primary btn-full">Publicar na Vitrine</button>
+        </form>
+
+        <!-- Lista de Produtos Cadastrados -->
+        <div class="admin-list-card">
+          <div class="admin-list-header">
+            <h3>Produtos na Vitrine (<span id="adminTotalCount">0</span>)</h3>
+          </div>
+          <div id="adminProductsList" class="admin-products-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Notificação Toast -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
