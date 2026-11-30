@@ -46,7 +46,27 @@ document.addEventListener('DOMContentLoaded', () => {
   renderProducts();
   renderCart();
   bindEvents();
+  handleMercadoPagoReturn();
 });
+
+function handleMercadoPagoReturn() {
+  const params = new URLSearchParams(window.location.search);
+  const mpStatus = params.get('mp_status');
+  if (!mpStatus) return;
+
+  if (mpStatus === 'approved') {
+    showToast('Pagamento aprovado! Seu pedido foi recebido.');
+  } else if (mpStatus === 'pending') {
+    showToast('Pagamento pendente de confirmação.');
+  } else if (mpStatus === 'failure') {
+    showToast('Pagamento não concluído. Você pode tentar novamente.');
+  }
+
+  params.delete('mp_status');
+  const cleanQuery = params.toString();
+  const cleanUrl = `${window.location.pathname}${cleanQuery ? `?${cleanQuery}` : ''}${window.location.hash}`;
+  window.history.replaceState({}, '', cleanUrl);
+}
 
 function loadState() {
   try {
@@ -474,7 +494,8 @@ function openSiteCheckout(itemsList) {
     noticeEl.textContent = 'Ao confirmar, você será redirecionada para o ambiente seguro de pagamento.';
     noticeEl.classList.remove('hidden');
   } else {
-    noticeEl.classList.add('hidden');
+    noticeEl.textContent = 'Ao confirmar, você será redirecionada para o checkout do Mercado Pago com todos os itens.';
+    noticeEl.classList.remove('hidden');
   }
 
   document.getElementById('productDetailModal').classList.add('hidden');
@@ -977,9 +998,13 @@ function bindEvents() {
     renderCart();
   });
 
-  // Confirmação do Checkout Direto no Site
-  document.getElementById('siteCheckoutForm').addEventListener('submit', e => {
+  // Confirmação do Checkout Direto no Site (Mercado Pago via /api/create-preference)
+  document.getElementById('siteCheckoutForm').addEventListener('submit', async e => {
     e.preventDefault();
+
+    const submitBtn = e.target.querySelector('button[type="submit"]');
+    const originalText = submitBtn ? submitBtn.textContent : '';
+
     const customer = {
       name: document.getElementById('chkName').value.trim(),
       phone: document.getElementById('chkPhone').value.trim(),
@@ -991,12 +1016,56 @@ function bindEvents() {
     if (settings.checkoutUrl) {
       showToast('Redirecionando para o checkout configurado...');
       window.open(settings.checkoutUrl, '_blank');
-    } else {
-      showToast('Pedido registrado! Encaminhando resumo para confirmação...');
-      sendOrderToWhatsApp(checkoutItems, customer);
+      document.getElementById('siteCheckoutModal').classList.add('hidden');
+      return;
     }
 
-    document.getElementById('siteCheckoutModal').classList.add('hidden');
+    if (!checkoutItems || checkoutItems.length === 0) {
+      showToast('Nenhum item selecionado para pagamento.');
+      return;
+    }
+
+    try {
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Gerando pagamento...';
+      }
+
+      const res = await fetch('/api/create-preference', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          items: checkoutItems,
+          customer
+        })
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.init_point) {
+        throw new Error(data.error || 'Não foi possível iniciar o checkout do Mercado Pago.');
+      }
+
+      // Remove os itens comprados da sacola se vieram dela
+      const purchasedIds = new Set(
+        checkoutItems.map(i => `${i.productId || i.id || i.name}__${i.size}`)
+      );
+      cart = cart.filter(
+        item => !purchasedIds.has(`${item.productId || item.id || item.name}__${item.size}`)
+      );
+      saveCart();
+      renderCart();
+
+      document.getElementById('siteCheckoutModal').classList.add('hidden');
+      window.location.href = data.init_point;
+    } catch (err) {
+      console.error('Erro ao iniciar checkout:', err);
+      showToast(err.message || 'Erro ao abrir checkout do Mercado Pago.');
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalText || 'Confirmar Pedido';
+      }
+    }
   });
 
   // Fechar Modais
