@@ -508,8 +508,7 @@ function sendOrderToWhatsApp(itemsList, customerData = null) {
   }
 
   const phone = (settings.whatsapp || '').replace(/\D/g, '');
-  const url = `https://wa.me/${phone}?text=${encodeURIComponent(lines.join('
-'))}`;
+  const url = `https://wa.me/${phone}?text=${encodeURIComponent(lines.join('\n'))}`;
   window.open(url, '_blank');
 }
 
