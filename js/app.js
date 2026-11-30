@@ -1,33 +1,48 @@
 // =========================================================
-// EXCLUSIVA - By Hellem Costa | Lógica da Loja e Painel Admin
+// EXCLUSIVA - By Hellem Costa | Vitrine, Detalhes, Checkout & Admin
 // =========================================================
 
 const STORAGE_KEYS = {
-  PRODUCTS: 'exclusiva_hc_products_v1',
-  CART: 'exclusiva_hc_cart_v1',
-  SETTINGS: 'exclusiva_hc_settings_v1',
-  ADMIN_AUTH: 'exclusiva_hc_admin_logged_v1'
+  PRODUCTS: 'exclusiva_hc_products_v2',
+  DEPARTMENTS: 'exclusiva_hc_departments_v2',
+  CART: 'exclusiva_hc_cart_v2',
+  SETTINGS: 'exclusiva_hc_settings_v2',
+  ADMIN_AUTH: 'exclusiva_hc_admin_logged_v2'
 };
 
-// Estado da Aplicação
+// Estado Principal
 let products = [];
+let departments = [];
 let cart = [];
 let settings = {
   whatsapp: '5538999999999',
+  checkoutUrl: '',
   adminPassword: 'admin123'
 };
 
-// Controle de UI
-const cardPhotoIndexes = {}; // { [productId]: currentPhotoIndex }
-const cardSelectedSizes = {}; // { [productId]: selectedSize }
+// Estado de UI
+const cardPhotoIndexes = {};
+let activeDepartmentFilter = '';
 let activeSizeFilter = '';
-let draftPhotos = []; // Fotos temporárias no formulário Admin
-let galleryState = { product: null, index: 0 };
+let draftPhotos = [];
+
+// Estado do Modal de Detalhes do Produto
+let detailState = {
+  product: null,
+  photoIndex: 0,
+  selectedSize: '',
+  qty: 1
+};
+
+// Itens que vão para o Checkout Direto (pode ser 1 item direto ou toda a sacola)
+let checkoutItems = [];
 
 // Inicialização
 document.addEventListener('DOMContentLoaded', () => {
   loadState();
+  renderDepartmentsUI();
   populateBrandFilter();
+  renderFeaturedProducts();
   renderProducts();
   renderCart();
   bindEvents();
@@ -35,6 +50,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function loadState() {
   try {
+    const savedDepts = localStorage.getItem(STORAGE_KEYS.DEPARTMENTS);
+    departments = savedDepts ? JSON.parse(savedDepts) : [...INITIAL_DEPARTMENTS];
+    if (!savedDepts) saveDepartments();
+
     const savedProducts = localStorage.getItem(STORAGE_KEYS.PRODUCTS);
     products = savedProducts ? JSON.parse(savedProducts) : [...INITIAL_PRODUCTS];
     if (!savedProducts) saveProducts();
@@ -47,13 +66,18 @@ function loadState() {
       settings = { ...settings, ...JSON.parse(savedSettings) };
     }
   } catch (err) {
-    console.error('Erro ao carregar dados locais:', err);
+    console.error('Erro ao carregar dados:', err);
+    departments = [...INITIAL_DEPARTMENTS];
     products = [...INITIAL_PRODUCTS];
   }
 }
 
 function saveProducts() {
   localStorage.setItem(STORAGE_KEYS.PRODUCTS, JSON.stringify(products));
+}
+
+function saveDepartments() {
+  localStorage.setItem(STORAGE_KEYS.DEPARTMENTS, JSON.stringify(departments));
 }
 
 function saveCart() {
@@ -64,7 +88,6 @@ function saveSettings() {
   localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
 }
 
-// Formatação de Moeda
 function formatBRL(value) {
   return Number(value).toLocaleString('pt-BR', {
     style: 'currency',
@@ -72,17 +95,57 @@ function formatBRL(value) {
   });
 }
 
-// Toast Notification
 let toastTimer;
 function showToast(message) {
   const toast = document.getElementById('toast');
   toast.textContent = message;
   toast.classList.remove('hidden');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.classList.add('hidden'), 3000);
+  toastTimer = setTimeout(() => toast.classList.add('hidden'), 3200);
 }
 
-// Popular Select de Marcas dinamicamente
+// =========================================================
+// Departamentos & Filtros
+// =========================================================
+
+function renderDepartmentsUI() {
+  // 1. Barra superior de abas rápidas
+  const tabsEl = document.getElementById('departmentTabs');
+  tabsEl.innerHTML = `
+    <button type="button" class="dept-tab ${activeDepartmentFilter === '' ? 'active' : ''}" data-dept="">Todos</button>
+    ${departments.map(dept => `
+      <button type="button" class="dept-tab ${activeDepartmentFilter === dept ? 'active' : ''}" data-dept="${escapeHtml(dept)}">
+        ${escapeHtml(dept)}
+      </button>
+    `).join('')}
+  `;
+
+  // 2. Select de filtro na vitrine
+  const filterSelect = document.getElementById('filterDepartment');
+  filterSelect.innerHTML = '<option value="">Todos os Departamentos</option>' +
+    departments.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
+  filterSelect.value = activeDepartmentFilter;
+
+  // 3. Select no formulário Admin
+  const adminSelect = document.getElementById('prodDepartment');
+  const currentAdminVal = adminSelect.value;
+  adminSelect.innerHTML = departments.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
+  if (departments.includes(currentAdminVal)) adminSelect.value = currentAdminVal;
+
+  // 4. Tags no gerenciador de departamentos do Admin
+  const adminTagsEl = document.getElementById('adminDepartmentsList');
+  adminTagsEl.innerHTML = departments.map((dept, idx) => `
+    <span class="dept-admin-tag">
+      ${escapeHtml(dept)}
+      <button type="button" data-remove-dept="${idx}" title="Remover departamento">&times;</button>
+    </span>
+  `).join('');
+
+  // Atualiza título da seção
+  const heading = document.getElementById('currentDeptHeading');
+  heading.textContent = activeDepartmentFilter || 'Todos os Departamentos';
+}
+
 function populateBrandFilter() {
   const select = document.getElementById('filterBrand');
   const currentVal = select.value;
@@ -98,11 +161,89 @@ function populateBrandFilter() {
   select.value = brands.includes(currentVal) ? currentVal : '';
 }
 
-// Filtragem e Renderização da Vitrine
+function getPromoBadgeClass(tag) {
+  if (!tag) return '';
+  if (tag === 'Promoção Relâmpago') return 'promo-flash';
+  if (tag === 'Queima de Estoque') return 'promo-clearance';
+  if (tag === 'Lançamento' || tag === 'Exclusivo') return 'promo-launch';
+  return 'promo-default';
+}
+
+function createProductCardHTML(prod) {
+  const photos = prod.images && prod.images.length ? prod.images : ['https://via.placeholder.com/600x650?text=EXCLUSIVA'];
+  const currentIdx = cardPhotoIndexes[prod.id] || 0;
+  const safeIdx = currentIdx >= photos.length ? 0 : currentIdx;
+  const hasMultiple = photos.length > 1;
+
+  const stockBadge = prod.inStock
+    ? `<span class="stock-pill in-stock">Em estoque (${prod.stockQty} un.)</span>`
+    : `<span class="stock-pill on-order">Por pedido</span>`;
+
+  return `
+    <article class="product-card" data-id="${prod.id}">
+      <div class="card-media">
+        <img src="${photos[safeIdx]}" alt="${escapeHtml(prod.name)}" />
+        ${prod.promoTag ? `<span class="promo-tag ${getPromoBadgeClass(prod.promoTag)}">${escapeHtml(prod.promoTag)}</span>` : ''}
+        ${hasMultiple ? `<span class="card-photo-count">${safeIdx + 1}/${photos.length}</span>` : ''}
+        ${hasMultiple ? `
+          <button type="button" class="card-arrow prev" data-card-nav="prev" aria-label="Foto anterior">&#8249;</button>
+          <button type="button" class="card-arrow next" data-card-nav="next" aria-label="Próxima foto">&#8250;</button>
+          <div class="card-dots">
+            ${photos.map((_, idx) => `
+              <button type="button" class="card-dot ${idx === safeIdx ? 'active' : ''}" data-card-dot="${idx}"></button>
+            `).join('')}
+          </div>
+        ` : ''}
+      </div>
+
+      <div class="card-body">
+        <div class="card-meta-top">
+          <span class="product-brand">${escapeHtml(prod.brand)}</span>
+          <span class="card-dept-label">${escapeHtml(prod.department || 'Geral')}</span>
+        </div>
+
+        <h3 class="product-title">${escapeHtml(prod.name)}</h3>
+
+        <div class="card-status-row">
+          ${stockBadge}
+          <span class="delivery-pill">&bull; ${escapeHtml(prod.deliveryTime || 'Consultar prazo')}</span>
+        </div>
+
+        <div class="price-row">
+          ${prod.oldPrice && Number(prod.oldPrice) > Number(prod.price) ? `<span class="old-price">${formatBRL(prod.oldPrice)}</span>` : ''}
+          <span class="product-price">${formatBRL(prod.price)}</span>
+        </div>
+
+        <div class="card-sizes-preview">
+          ${prod.sizes.map(s => `<span class="mini-size-tag">${s}</span>`).join('')}
+        </div>
+
+        <button type="button" class="card-open-btn">Ver Oferta &amp; Comprar</button>
+      </div>
+    </article>
+  `;
+}
+
+// Renderiza Seção de Destaques da Tela Inicial
+function renderFeaturedProducts() {
+  const section = document.getElementById('destaques');
+  const grid = document.getElementById('featuredGrid');
+  const featuredList = products.filter(p => p.featured);
+
+  if (featuredList.length === 0) {
+    section.classList.add('hidden');
+    return;
+  }
+
+  section.classList.remove('hidden');
+  grid.innerHTML = featuredList.map(createProductCardHTML).join('');
+}
+
+// Filtragem da Vitrine Geral
 function getFilteredProducts() {
   const query = document.getElementById('filterSearch').value.trim().toLowerCase();
-  const category = document.getElementById('filterCategory').value;
   const brand = document.getElementById('filterBrand').value;
+  const stockFilter = document.getElementById('filterStockStatus').value;
   const sort = document.getElementById('filterSort').value;
 
   let filtered = products.filter(prod => {
@@ -110,13 +251,18 @@ function getFilteredProducts() {
       !query ||
       prod.name.toLowerCase().includes(query) ||
       prod.brand.toLowerCase().includes(query) ||
+      (prod.department && prod.department.toLowerCase().includes(query)) ||
       (prod.description && prod.description.toLowerCase().includes(query));
 
-    const matchCategory = !category || prod.category === category;
+    const matchDept = !activeDepartmentFilter || prod.department === activeDepartmentFilter;
     const matchBrand = !brand || prod.brand === brand;
     const matchSize = !activeSizeFilter || prod.sizes.includes(activeSizeFilter);
+    const matchStock =
+      !stockFilter ||
+      (stockFilter === 'in-stock' && prod.inStock) ||
+      (stockFilter === 'on-order' && !prod.inStock);
 
-    return matchQuery && matchCategory && matchBrand && matchSize;
+    return matchQuery && matchDept && matchBrand && matchSize && matchStock;
   });
 
   if (sort === 'price-asc') {
@@ -143,86 +289,123 @@ function renderProducts() {
   }
 
   emptyState.classList.add('hidden');
-  grid.innerHTML = list.map(prod => {
-    const photos = prod.images && prod.images.length ? prod.images : ['https://via.placeholder.com/600x650?text=EXCLUSIVA'];
-    const currentIdx = cardPhotoIndexes[prod.id] || 0;
-    const safeIdx = currentIdx >= photos.length ? 0 : currentIdx;
-    const selectedSize = cardSelectedSizes[prod.id] || '';
-    const hasMultiple = photos.length > 1;
-
-    return `
-      <article class="product-card" data-id="${prod.id}">
-        <div class="card-media">
-          <img src="${photos[safeIdx]}" alt="${escapeHtml(prod.name)}" data-action="open-gallery" />
-          <span class="card-badge-cat">${escapeHtml(prod.category)}</span>
-          ${hasMultiple ? `<span class="card-photo-count">${safeIdx + 1}/${photos.length} fotos</span>` : ''}
-          ${hasMultiple ? `
-            <button type="button" class="card-arrow prev" data-action="prev-photo" aria-label="Foto anterior">&#8249;</button>
-            <button type="button" class="card-arrow next" data-action="next-photo" aria-label="Próxima foto">&#8250;</button>
-            <div class="card-dots">
-              ${photos.map((_, idx) => `
-                <button type="button" class="card-dot ${idx === safeIdx ? 'active' : ''}" data-action="dot-photo" data-idx="${idx}" aria-label="Foto ${idx + 1}"></button>
-              `).join('')}
-            </div>
-          ` : ''}
-        </div>
-
-        <div class="card-body">
-          <span class="product-brand">${escapeHtml(prod.brand)}</span>
-          <h3 class="product-title">${escapeHtml(prod.name)}</h3>
-          <p class="product-price">${formatBRL(prod.price)}</p>
-
-          <span class="card-sizes-label">Escolha a numeração:</span>
-          <div class="card-sizes">
-            ${prod.sizes.map(size => `
-              <button type="button" class="card-size-btn ${selectedSize === size ? 'selected' : ''}" data-action="select-size" data-size="${size}">
-                ${size}
-              </button>
-            `).join('')}
-          </div>
-
-          <button type="button" class="card-add-btn" data-action="add-to-cart">
-            Adicionar à Sacola
-          </button>
-        </div>
-      </article>
-    `;
-  }).join('');
+  grid.innerHTML = list.map(createProductCardHTML).join('');
 }
 
 // =========================================================
-// Sacola de Compras & WhatsApp
+// Modal de Detalhes do Produto & Ações de Venda
 // =========================================================
 
-function addToCart(productId) {
+function openProductDetail(productId) {
   const prod = products.find(p => p.id === productId);
   if (!prod) return;
 
-  const chosenSize = cardSelectedSizes[productId];
-  if (!chosenSize) {
-    showToast('Selecione uma numeração antes de adicionar à sacola.');
-    return;
+  detailState = {
+    product: prod,
+    photoIndex: cardPhotoIndexes[productId] || 0,
+    selectedSize: prod.sizes.length === 1 ? prod.sizes[0] : '',
+    qty: 1
+  };
+
+  updateProductDetailUI();
+  document.getElementById('productDetailModal').classList.remove('hidden');
+}
+
+function updateProductDetailUI() {
+  const { product, photoIndex, selectedSize, qty } = detailState;
+  if (!product) return;
+
+  const photos = product.images && product.images.length ? product.images : ['https://via.placeholder.com/600x650?text=EXCLUSIVA'];
+  const safeIdx = photoIndex >= photos.length ? 0 : photoIndex;
+
+  document.getElementById('detailMainImg').src = photos[safeIdx];
+
+  const promoBadge = document.getElementById('detailPromoBadge');
+  if (product.promoTag) {
+    promoBadge.textContent = product.promoTag;
+    promoBadge.classList.remove('hidden');
+  } else {
+    promoBadge.classList.add('hidden');
   }
 
-  const existing = cart.find(item => item.productId === productId && item.size === chosenSize);
+  document.getElementById('detailThumbs').innerHTML = photos.map((src, idx) => `
+    <img src="${src}" class="gallery-thumb ${idx === safeIdx ? 'active' : ''}" data-detail-thumb="${idx}" alt="Foto ${idx + 1}" />
+  `).join('');
+
+  document.getElementById('detailDepartment').textContent = product.department || 'Calçados';
+  document.getElementById('detailBrand').textContent = product.brand;
+  document.getElementById('detailTitle').textContent = product.name;
+
+  const oldPriceEl = document.getElementById('detailOldPrice');
+  if (product.oldPrice && Number(product.oldPrice) > Number(product.price)) {
+    oldPriceEl.textContent = formatBRL(product.oldPrice);
+    oldPriceEl.classList.remove('hidden');
+  } else {
+    oldPriceEl.classList.add('hidden');
+  }
+  document.getElementById('detailPrice').textContent = formatBRL(product.price);
+
+  // Estoque e Prazo
+  const stockRow = document.getElementById('detailStockRow');
+  if (product.inStock) {
+    stockRow.innerHTML = `<span class="stock-pill in-stock">Em estoque</span> <span><strong>${product.stockQty} ${product.stockQty === 1 ? 'unidade disponível' : 'unidades disponíveis'}</strong></span>`;
+  } else {
+    stockRow.innerHTML = `<span class="stock-pill on-order">Por pedido</span> <span>Produção / Encomenda exclusiva sob demanda</span>`;
+  }
+
+  document.getElementById('detailDeliveryRow').innerHTML = `
+    <strong>Prazo de entrega:</strong> <span>${escapeHtml(product.deliveryTime || 'A combinar')}</span>
+  `;
+
+  document.getElementById('detailDesc').textContent = product.description || 'Modelo exclusivo selecionado pela curadoria Hellem Costa.';
+
+  // Tamanhos
+  document.getElementById('detailSizesGrid').innerHTML = product.sizes.map(size => `
+    <button type="button" class="detail-size-btn ${selectedSize === size ? 'selected' : ''}" data-detail-size="${size}">
+      ${size}
+    </button>
+  `).join('');
+
+  // Quantidade
+  document.getElementById('detailQtyVal').textContent = qty;
+  const hintEl = document.getElementById('detailMaxStockHint');
+  hintEl.textContent = product.inStock ? `(Máx. ${product.stockQty} em estoque)` : '(Sob encomenda)';
+}
+
+function validateDetailSelection() {
+  if (!detailState.selectedSize) {
+    showToast('Por favor, selecione uma numeração primeiro.');
+    return false;
+  }
+  return true;
+}
+
+// =========================================================
+// Sacola de Compras & Checkout Direto no Site
+// =========================================================
+
+function addItemToCart(product, size, qty = 1) {
+  const existing = cart.find(item => item.productId === product.id && item.size === size);
+  const maxAllowed = product.inStock ? Number(product.stockQty) : 99;
+
   if (existing) {
-    existing.qty += 1;
+    existing.qty = Math.min(maxAllowed, existing.qty + qty);
   } else {
     cart.push({
-      productId: prod.id,
-      name: prod.name,
-      brand: prod.brand,
-      price: prod.price,
-      size: chosenSize,
-      image: prod.images[0] || '',
-      qty: 1
+      productId: product.id,
+      name: product.name,
+      brand: product.brand,
+      price: product.price,
+      size,
+      inStock: product.inStock,
+      deliveryTime: product.deliveryTime,
+      image: product.images[0] || '',
+      qty: Math.min(maxAllowed, qty)
     });
   }
 
   saveCart();
   renderCart();
-  openCartDrawer();
-  showToast(`${prod.name} (Tam. ${chosenSize}) adicionado!`);
 }
 
 function renderCart() {
@@ -246,7 +429,10 @@ function renderCart() {
       <img src="${item.image}" alt="${escapeHtml(item.name)}" />
       <div class="cart-item-info">
         <div class="cart-item-title">${escapeHtml(item.name)}</div>
-        <div class="cart-item-meta">${escapeHtml(item.brand)} &bull; Tam. <strong>${item.size}</strong></div>
+        <div class="cart-item-meta">
+          ${escapeHtml(item.brand)} &bull; Tam. <strong>${item.size}</strong><br/>
+          <span>${item.inStock ? 'Pronta entrega' : 'Por pedido'} &bull; ${escapeHtml(item.deliveryTime || '')}</span>
+        </div>
         <div class="cart-item-actions">
           <div class="qty-control">
             <button type="button" data-cart-action="dec" data-idx="${idx}">-</button>
@@ -260,27 +446,70 @@ function renderCart() {
   `).join('');
 }
 
-function checkoutWhatsApp() {
-  if (cart.length === 0) {
-    showToast('Adicione pelo menos um calçado na sacola.');
+function openSiteCheckout(itemsList) {
+  if (!itemsList || itemsList.length === 0) {
+    showToast('Sua sacola está vazia.');
     return;
   }
 
+  checkoutItems = itemsList;
+  const total = checkoutItems.reduce((sum, item) => sum + item.price * item.qty, 0);
+
+  const summaryBox = document.getElementById('checkoutSummaryBox');
+  summaryBox.innerHTML = `
+    ${checkoutItems.map(item => `
+      <div class="checkout-summary-line">
+        <span>${item.qty}x ${escapeHtml(item.name)} (Tam. ${item.size}) — <em>${item.inStock ? 'Estoque' : 'Por pedido'}</em></span>
+        <strong>${formatBRL(item.price * item.qty)}</strong>
+      </div>
+    `).join('')}
+    <div class="checkout-summary-total">
+      <span>Total do Pedido</span>
+      <span>${formatBRL(total)}</span>
+    </div>
+  `;
+
+  const noticeEl = document.getElementById('externalCheckoutNotice');
+  if (settings.checkoutUrl) {
+    noticeEl.textContent = 'Ao confirmar, você será redirecionada para o ambiente seguro de pagamento.';
+    noticeEl.classList.remove('hidden');
+  } else {
+    noticeEl.classList.add('hidden');
+  }
+
+  document.getElementById('productDetailModal').classList.add('hidden');
+  closeCartDrawer();
+  document.getElementById('siteCheckoutModal').classList.remove('hidden');
+}
+
+function sendOrderToWhatsApp(itemsList, customerData = null) {
   const lines = [
     'Olá! Gostaria de fazer um pedido na *EXCLUSIVA - By Hellem Costa*:',
     ''
   ];
 
-  cart.forEach(item => {
-    lines.push(`• *${item.name}* (${item.brand}) — Tam: *${item.size}* | Qtd: ${item.qty} — ${formatBRL(item.price * item.qty)}`);
+  itemsList.forEach(item => {
+    const statusText = item.inStock ? 'Pronta Entrega' : 'Por Pedido';
+    lines.push(`• *${item.name}* (${item.brand})`);
+    lines.push(`  Tam: *${item.size}* | Qtd: ${item.qty} | ${statusText} | Prazo: ${item.deliveryTime || 'A combinar'} — *${formatBRL(item.price * item.qty)}*`);
   });
 
-  const total = cart.reduce((acc, item) => acc + item.price * item.qty, 0);
+  const total = itemsList.reduce((acc, item) => acc + item.price * item.qty, 0);
   lines.push('');
   lines.push(`*Total estimado:* ${formatBRL(total)}`);
 
+  if (customerData) {
+    lines.push('');
+    lines.push('*Dados para Entrega:*');
+    lines.push(`Nome: ${customerData.name}`);
+    lines.push(`Telefone: ${customerData.phone}`);
+    lines.push(`CEP: ${customerData.cep} — ${customerData.address}`);
+    lines.push(`Pagamento: ${customerData.payment}`);
+  }
+
   const phone = (settings.whatsapp || '').replace(/\D/g, '');
-  const url = `https://wa.me/${phone}?text=${encodeURIComponent(lines.join('\n'))}`;
+  const url = `https://wa.me/${phone}?text=${encodeURIComponent(lines.join('
+'))}`;
   window.open(url, '_blank');
 }
 
@@ -295,40 +524,7 @@ function closeCartDrawer() {
 }
 
 // =========================================================
-// Galeria Ampliada (Modal Lightbox)
-// =========================================================
-
-function openGalleryModal(productId) {
-  const prod = products.find(p => p.id === productId);
-  if (!prod) return;
-
-  galleryState = {
-    product: prod,
-    index: cardPhotoIndexes[productId] || 0
-  };
-  updateGalleryModalUI();
-  document.getElementById('galleryModal').classList.remove('hidden');
-}
-
-function updateGalleryModalUI() {
-  const { product, index } = galleryState;
-  if (!product) return;
-
-  const photos = product.images;
-  document.getElementById('galleryMainImg').src = photos[index];
-  document.getElementById('galleryBrand').textContent = product.brand;
-  document.getElementById('galleryTitle').textContent = product.name;
-  document.getElementById('galleryPrice').textContent = formatBRL(product.price);
-  document.getElementById('galleryDesc').textContent = product.description || 'Modelo exclusivo selecionado pela curadoria Hellem Costa.';
-
-  const thumbsEl = document.getElementById('galleryThumbs');
-  thumbsEl.innerHTML = photos.map((src, i) => `
-    <img src="${src}" class="gallery-thumb ${i === index ? 'active' : ''}" data-gallery-idx="${i}" alt="Miniatura ${i + 1}" />
-  `).join('');
-}
-
-// =========================================================
-// Painel Administrativo (CRUD + Multi-Fotos)
+// Painel Administrativo
 // =========================================================
 
 function openAdminAccess() {
@@ -345,21 +541,40 @@ function openAdminAccess() {
 function openAdminPanel() {
   document.getElementById('adminLoginModal').classList.add('hidden');
   document.getElementById('settingWhatsapp').value = settings.whatsapp || '';
+  document.getElementById('settingCheckoutUrl').value = settings.checkoutUrl || '';
   resetProductForm();
   renderAdminProductsList();
   document.getElementById('adminPanelModal').classList.remove('hidden');
 }
 
+function toggleStockQtyField() {
+  const inStock = document.getElementById('prodInStock').value === 'true';
+  const qtyGroup = document.getElementById('stockQtyGroup');
+  const qtyInput = document.getElementById('prodStockQty');
+
+  if (inStock) {
+    qtyGroup.classList.remove('hidden');
+    qtyInput.required = true;
+    if (!qtyInput.value || Number(qtyInput.value) < 1) qtyInput.value = 1;
+  } else {
+    qtyGroup.classList.add('hidden');
+    qtyInput.required = false;
+  }
+}
+
 function resetProductForm() {
   document.getElementById('productForm').reset();
   document.getElementById('prodId').value = '';
-  document.getElementById('formModeTitle').textContent = 'Cadastrar Novo Calçado';
+  document.getElementById('prodInStock').value = 'true';
+  document.getElementById('prodStockQty').value = '5';
+  toggleStockQtyField();
+
+  document.getElementById('formModeTitle').textContent = 'Cadastrar Nova Oferta';
   document.getElementById('btnSubmitProduct').textContent = 'Publicar na Vitrine';
   document.getElementById('btnCancelEdit').classList.add('hidden');
   draftPhotos = [];
   renderDraftPhotosPreview();
 
-  // Marca numerações padrão 35-38
   document.querySelectorAll('#adminSizeCheckboxes input').forEach(cb => {
     cb.checked = ['35', '36', '37', '38'].includes(cb.value);
   });
@@ -383,7 +598,6 @@ function renderDraftPhotosPreview() {
   `).join('');
 }
 
-// Compressão leve de imagem local para caber com folga no localStorage
 function compressImageFile(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -422,8 +636,17 @@ function handleProductSubmit(e) {
   const id = document.getElementById('prodId').value;
   const name = document.getElementById('prodName').value.trim();
   const brand = document.getElementById('prodBrand').value.trim();
-  const category = document.getElementById('prodCategory').value;
+  const department = document.getElementById('prodDepartment').value;
+  const deliveryTime = document.getElementById('prodDeliveryTime').value.trim();
   const price = parseFloat(document.getElementById('prodPrice').value);
+  const oldPriceVal = parseFloat(document.getElementById('prodOldPrice').value);
+  const oldPrice = !isNaN(oldPriceVal) && oldPriceVal > price ? oldPriceVal : null;
+
+  const inStock = document.getElementById('prodInStock').value === 'true';
+  const stockQty = inStock ? Math.max(1, parseInt(document.getElementById('prodStockQty').value, 10) || 1) : 0;
+
+  const promoTag = document.getElementById('prodPromoTag').value;
+  const featured = document.getElementById('prodFeatured').checked;
   const description = document.getElementById('prodDesc').value.trim();
 
   const sizes = Array.from(document.querySelectorAll('#adminSizeCheckboxes input:checked')).map(cb => cb.value);
@@ -434,7 +657,7 @@ function handleProductSubmit(e) {
   }
 
   if (draftPhotos.length === 0) {
-    showToast('Adicione pelo menos uma foto para o calçado.');
+    showToast('Adicione pelo menos uma foto para o anúncio.');
     return;
   }
 
@@ -442,8 +665,14 @@ function handleProductSubmit(e) {
     id: id || `prod-${Date.now()}`,
     name,
     brand,
-    category,
+    department,
+    deliveryTime,
     price,
+    oldPrice,
+    inStock,
+    stockQty,
+    promoTag,
+    featured,
     sizes,
     description,
     images: [...draftPhotos]
@@ -452,14 +681,15 @@ function handleProductSubmit(e) {
   if (id) {
     const index = products.findIndex(p => p.id === id);
     if (index !== -1) products[index] = productData;
-    showToast('Calçado atualizado com sucesso!');
+    showToast('Oferta atualizada com sucesso!');
   } else {
     products.unshift(productData);
-    showToast('Novo calçado publicado na vitrine!');
+    showToast('Nova oferta publicada na vitrine!');
   }
 
   saveProducts();
   populateBrandFilter();
+  renderFeaturedProducts();
   renderProducts();
   renderAdminProductsList();
   resetProductForm();
@@ -472,8 +702,17 @@ function editProductInAdmin(productId) {
   document.getElementById('prodId').value = prod.id;
   document.getElementById('prodName').value = prod.name;
   document.getElementById('prodBrand').value = prod.brand;
-  document.getElementById('prodCategory').value = prod.category;
+  document.getElementById('prodDepartment').value = prod.department || departments[0];
+  document.getElementById('prodDeliveryTime').value = prod.deliveryTime || '';
   document.getElementById('prodPrice').value = prod.price;
+  document.getElementById('prodOldPrice').value = prod.oldPrice || '';
+
+  document.getElementById('prodInStock').value = prod.inStock ? 'true' : 'false';
+  document.getElementById('prodStockQty').value = prod.stockQty || 1;
+  toggleStockQtyField();
+
+  document.getElementById('prodPromoTag').value = prod.promoTag || '';
+  document.getElementById('prodFeatured').checked = Boolean(prod.featured);
   document.getElementById('prodDesc').value = prod.description || '';
 
   document.querySelectorAll('#adminSizeCheckboxes input').forEach(cb => {
@@ -483,19 +722,30 @@ function editProductInAdmin(productId) {
   draftPhotos = [...prod.images];
   renderDraftPhotosPreview();
 
-  document.getElementById('formModeTitle').textContent = 'Editando Calçado';
+  document.getElementById('formModeTitle').textContent = 'Editando Oferta';
   document.getElementById('btnSubmitProduct').textContent = 'Salvar Alterações';
   document.getElementById('btnCancelEdit').classList.remove('hidden');
 }
 
+function toggleFeaturedProduct(productId) {
+  const prod = products.find(p => p.id === productId);
+  if (!prod) return;
+  prod.featured = !prod.featured;
+  saveProducts();
+  renderFeaturedProducts();
+  renderAdminProductsList();
+  showToast(prod.featured ? 'Adicionado aos destaques da tela inicial!' : 'Removido dos destaques.');
+}
+
 function deleteProductInAdmin(productId) {
-  if (!confirm('Deseja realmente excluir este calçado da vitrine?')) return;
+  if (!confirm('Deseja realmente excluir esta oferta da vitrine?')) return;
   products = products.filter(p => p.id !== productId);
   saveProducts();
   populateBrandFilter();
+  renderFeaturedProducts();
   renderProducts();
   renderAdminProductsList();
-  showToast('Calçado removido.');
+  showToast('Oferta removida.');
 }
 
 function renderAdminProductsList() {
@@ -503,7 +753,7 @@ function renderAdminProductsList() {
   document.getElementById('adminTotalCount').textContent = products.length;
 
   if (products.length === 0) {
-    listEl.innerHTML = '<p style="color:var(--text-muted); font-size:0.86rem;">Nenhum calçado cadastrado.</p>';
+    listEl.innerHTML = '<p style="color:var(--text-muted); font-size:0.86rem;">Nenhuma oferta cadastrada.</p>';
     return;
   }
 
@@ -512,10 +762,17 @@ function renderAdminProductsList() {
       <img src="${prod.images[0] || ''}" alt="${escapeHtml(prod.name)}" />
       <div class="admin-item-info">
         <h4>${escapeHtml(prod.name)}</h4>
-        <p>${escapeHtml(prod.brand)} &bull; ${formatBRL(prod.price)}</p>
-        <p>Tam: ${prod.sizes.join(', ')} &bull; <strong>${prod.images.length} foto(s)</strong></p>
+        <p>${escapeHtml(prod.department || '')} &bull; ${escapeHtml(prod.brand)} &bull; <strong>${formatBRL(prod.price)}</strong></p>
+        <p>${prod.inStock ? `Em estoque (${prod.stockQty} un.)` : 'Por pedido'} &bull; ${escapeHtml(prod.deliveryTime || '')}</p>
+        <div class="admin-badges-inline">
+          ${prod.promoTag ? `<span class="admin-mini-badge">${escapeHtml(prod.promoTag)}</span>` : ''}
+          <span class="admin-mini-badge">${prod.images.length} foto(s)</span>
+        </div>
       </div>
       <div class="admin-item-actions">
+        <button type="button" class="btn-star ${prod.featured ? 'active' : ''}" data-admin-action="star" data-id="${prod.id}">
+          ${prod.featured ? '★ Destaque' : '☆ Destacar'}
+        </button>
         <button type="button" class="btn-secondary btn-sm" data-admin-action="edit" data-id="${prod.id}">Editar</button>
         <button type="button" class="btn-secondary btn-sm" style="color:#b71c1c; border-color:#e5b5b5;" data-admin-action="delete" data-id="${prod.id}">Excluir</button>
       </div>
@@ -523,7 +780,6 @@ function renderAdminProductsList() {
   `).join('');
 }
 
-// Escape básico contra XSS
 function escapeHtml(str) {
   return String(str)
     .replace(/&/g, '&amp;')
@@ -537,10 +793,26 @@ function escapeHtml(str) {
 // =========================================================
 
 function bindEvents() {
-  // Filtros
+  // Departamentos na Barra Superior
+  document.getElementById('departmentTabs').addEventListener('click', e => {
+    const tab = e.target.closest('.dept-tab');
+    if (!tab) return;
+    activeDepartmentFilter = tab.dataset.dept;
+    renderDepartmentsUI();
+    renderProducts();
+    document.getElementById('vitrine').scrollIntoView({ behavior: 'smooth' });
+  });
+
+  // Filtros da Vitrine
+  document.getElementById('filterDepartment').addEventListener('change', e => {
+    activeDepartmentFilter = e.target.value;
+    renderDepartmentsUI();
+    renderProducts();
+  });
+
   document.getElementById('filterSearch').addEventListener('input', renderProducts);
-  document.getElementById('filterCategory').addEventListener('change', renderProducts);
   document.getElementById('filterBrand').addEventListener('change', renderProducts);
+  document.getElementById('filterStockStatus').addEventListener('change', renderProducts);
   document.getElementById('filterSort').addEventListener('change', renderProducts);
 
   document.getElementById('sizeFilterChips').addEventListener('click', e => {
@@ -553,53 +825,144 @@ function bindEvents() {
   });
 
   document.getElementById('btnResetFilters').addEventListener('click', () => {
-    document.getElementById('filterSearch').value = '';
-    document.getElementById('filterCategory').value = '';
-    document.getElementById('filterBrand').value = '';
-    document.getElementById('filterSort').value = 'recent';
+    activeDepartmentFilter = '';
     activeSizeFilter = '';
+    document.getElementById('filterSearch').value = '';
+    document.getElementById('filterBrand').value = '';
+    document.getElementById('filterStockStatus').value = '';
+    document.getElementById('filterSort').value = 'recent';
     document.querySelectorAll('.size-chip').forEach(c => c.classList.toggle('active', c.dataset.size === ''));
+    renderDepartmentsUI();
     renderProducts();
   });
 
-  // Interações nos Cards de Produto
-  document.getElementById('productsGrid').addEventListener('click', e => {
-    const card = e.target.closest('.product-card');
-    if (!card) return;
-    const productId = card.dataset.id;
-    const prod = products.find(p => p.id === productId);
-    if (!prod) return;
+  // Clique nos Cards (tanto na seção Destaques quanto na Vitrine Geral)
+  ['featuredGrid', 'productsGrid'].forEach(gridId => {
+    document.getElementById(gridId).addEventListener('click', e => {
+      const card = e.target.closest('.product-card');
+      if (!card) return;
+      const productId = card.dataset.id;
+      const prod = products.find(p => p.id === productId);
+      if (!prod) return;
 
-    const actionEl = e.target.closest('[data-action]');
-    if (!actionEl) return;
-    const action = actionEl.dataset.action;
+      const navBtn = e.target.closest('[data-card-nav]');
+      if (navBtn) {
+        e.stopPropagation();
+        const cur = cardPhotoIndexes[productId] || 0;
+        cardPhotoIndexes[productId] = navBtn.dataset.cardNav === 'prev'
+          ? (cur - 1 + prod.images.length) % prod.images.length
+          : (cur + 1) % prod.images.length;
+        renderFeaturedProducts();
+        renderProducts();
+        return;
+      }
 
-    if (action === 'prev-photo') {
-      const cur = cardPhotoIndexes[productId] || 0;
-      cardPhotoIndexes[productId] = (cur - 1 + prod.images.length) % prod.images.length;
-      renderProducts();
-    } else if (action === 'next-photo') {
-      const cur = cardPhotoIndexes[productId] || 0;
-      cardPhotoIndexes[productId] = (cur + 1) % prod.images.length;
-      renderProducts();
-    } else if (action === 'dot-photo') {
-      cardPhotoIndexes[productId] = Number(actionEl.dataset.idx);
-      renderProducts();
-    } else if (action === 'select-size') {
-      cardSelectedSizes[productId] = actionEl.dataset.size;
-      renderProducts();
-    } else if (action === 'add-to-cart') {
-      addToCart(productId);
-    } else if (action === 'open-gallery') {
-      openGalleryModal(productId);
+      const dotBtn = e.target.closest('[data-card-dot]');
+      if (dotBtn) {
+        e.stopPropagation();
+        cardPhotoIndexes[productId] = Number(dotBtn.dataset.cardDot);
+        renderFeaturedProducts();
+        renderProducts();
+        return;
+      }
+
+      openProductDetail(productId);
+    });
+  });
+
+  // Interações dentro do Modal de Detalhes do Produto
+  document.getElementById('detailPrev').addEventListener('click', () => {
+    const len = detailState.product.images.length;
+    detailState.photoIndex = (detailState.photoIndex - 1 + len) % len;
+    updateProductDetailUI();
+  });
+
+  document.getElementById('detailNext').addEventListener('click', () => {
+    const len = detailState.product.images.length;
+    detailState.photoIndex = (detailState.photoIndex + 1) % len;
+    updateProductDetailUI();
+  });
+
+  document.getElementById('detailThumbs').addEventListener('click', e => {
+    const thumb = e.target.closest('[data-detail-thumb]');
+    if (!thumb) return;
+    detailState.photoIndex = Number(thumb.dataset.detailThumb);
+    updateProductDetailUI();
+  });
+
+  document.getElementById('detailSizesGrid').addEventListener('click', e => {
+    const btn = e.target.closest('[data-detail-size]');
+    if (!btn) return;
+    detailState.selectedSize = btn.dataset.detailSize;
+    updateProductDetailUI();
+  });
+
+  document.getElementById('detailQtyDec').addEventListener('click', () => {
+    if (detailState.qty > 1) {
+      detailState.qty -= 1;
+      updateProductDetailUI();
     }
+  });
+
+  document.getElementById('detailQtyInc').addEventListener('click', () => {
+    const max = detailState.product.inStock ? Number(detailState.product.stockQty) : 99;
+    if (detailState.qty < max) {
+      detailState.qty += 1;
+      updateProductDetailUI();
+    } else {
+      showToast(`Limite máximo de ${max} unidade(s) em estoque.`);
+    }
+  });
+
+  // Comprar Agora no Site (abre Checkout Direto)
+  document.getElementById('btnDetailBuyNow').addEventListener('click', () => {
+    if (!validateDetailSelection()) return;
+    const p = detailState.product;
+    openSiteCheckout([{
+      productId: p.id,
+      name: p.name,
+      brand: p.brand,
+      price: p.price,
+      size: detailState.selectedSize,
+      inStock: p.inStock,
+      deliveryTime: p.deliveryTime,
+      qty: detailState.qty
+    }]);
+  });
+
+  // Adicionar à Sacola a partir dos Detalhes
+  document.getElementById('btnDetailAddCart').addEventListener('click', () => {
+    if (!validateDetailSelection()) return;
+    addItemToCart(detailState.product, detailState.selectedSize, detailState.qty);
+    document.getElementById('productDetailModal').classList.add('hidden');
+    openCartDrawer();
+    showToast('Calçado adicionado à sua sacola!');
+  });
+
+  // Comprar via WhatsApp direto do Produto
+  document.getElementById('btnDetailWhatsApp').addEventListener('click', () => {
+    if (!validateDetailSelection()) return;
+    const p = detailState.product;
+    sendOrderToWhatsApp([{
+      name: p.name,
+      brand: p.brand,
+      price: p.price,
+      size: detailState.selectedSize,
+      inStock: p.inStock,
+      deliveryTime: p.deliveryTime,
+      qty: detailState.qty
+    }]);
   });
 
   // Sacola
   document.getElementById('btnOpenCart').addEventListener('click', openCartDrawer);
   document.getElementById('btnCloseCart').addEventListener('click', closeCartDrawer);
   document.getElementById('cartOverlay').addEventListener('click', closeCartDrawer);
-  document.getElementById('btnCheckoutWhatsApp').addEventListener('click', checkoutWhatsApp);
+  document.getElementById('btnOpenDirectCheckoutFromCart').addEventListener('click', () => openSiteCheckout([...cart]));
+  document.getElementById('btnCheckoutWhatsApp').addEventListener('click', () => {
+    if (cart.length === 0) return showToast('Sua sacola está vazia.');
+    sendOrderToWhatsApp(cart);
+  });
 
   document.getElementById('cartItems').addEventListener('click', e => {
     const btn = e.target.closest('[data-cart-action]');
@@ -615,24 +978,26 @@ function bindEvents() {
     renderCart();
   });
 
-  // Galeria Modal
-  document.getElementById('galleryPrev').addEventListener('click', () => {
-    const len = galleryState.product.images.length;
-    galleryState.index = (galleryState.index - 1 + len) % len;
-    updateGalleryModalUI();
-  });
+  // Confirmação do Checkout Direto no Site
+  document.getElementById('siteCheckoutForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const customer = {
+      name: document.getElementById('chkName').value.trim(),
+      phone: document.getElementById('chkPhone').value.trim(),
+      cep: document.getElementById('chkCep').value.trim(),
+      payment: document.getElementById('chkPayment').value,
+      address: document.getElementById('chkAddress').value.trim()
+    };
 
-  document.getElementById('galleryNext').addEventListener('click', () => {
-    const len = galleryState.product.images.length;
-    galleryState.index = (galleryState.index + 1) % len;
-    updateGalleryModalUI();
-  });
+    if (settings.checkoutUrl) {
+      showToast('Redirecionando para o checkout configurado...');
+      window.open(settings.checkoutUrl, '_blank');
+    } else {
+      showToast('Pedido registrado! Encaminhando resumo para confirmação...');
+      sendOrderToWhatsApp(checkoutItems, customer);
+    }
 
-  document.getElementById('galleryThumbs').addEventListener('click', e => {
-    const thumb = e.target.closest('[data-gallery-idx]');
-    if (!thumb) return;
-    galleryState.index = Number(thumb.dataset.galleryIdx);
-    updateGalleryModalUI();
+    document.getElementById('siteCheckoutModal').classList.add('hidden');
   });
 
   // Fechar Modais
@@ -642,7 +1007,7 @@ function bindEvents() {
     });
   });
 
-  // Admin Login
+  // Admin Login & Logout
   document.getElementById('btnOpenAdmin').addEventListener('click', openAdminAccess);
 
   document.getElementById('adminLoginForm').addEventListener('submit', e => {
@@ -666,20 +1031,58 @@ function bindEvents() {
     showToast('Sessão administrativa encerrada.');
   });
 
-  // Configurações Admin
+  // Abas de Configurações e Departamentos no Admin
   document.getElementById('btnToggleSettings').addEventListener('click', () => {
     document.getElementById('adminSettingsBox').classList.toggle('hidden');
   });
 
+  document.getElementById('btnToggleDepartmentsAdmin').addEventListener('click', () => {
+    document.getElementById('adminDepartmentsBox').classList.toggle('hidden');
+  });
+
+  document.getElementById('btnAddDepartment').addEventListener('click', () => {
+    const input = document.getElementById('newDepartmentInput');
+    const name = input.value.trim();
+    if (!name) return;
+    if (departments.some(d => d.toLowerCase() === name.toLowerCase())) {
+      showToast('Este departamento já existe.');
+      return;
+    }
+    departments.push(name);
+    saveDepartments();
+    renderDepartmentsUI();
+    input.value = '';
+    showToast(`Departamento "${name}" adicionado!`);
+  });
+
+  document.getElementById('adminDepartmentsList').addEventListener('click', e => {
+    const btn = e.target.closest('[data-remove-dept]');
+    if (!btn) return;
+    if (departments.length <= 1) {
+      showToast('Mantenha pelo menos um departamento ativo.');
+      return;
+    }
+    const idx = Number(btn.dataset.removeDept);
+    departments.splice(idx, 1);
+    saveDepartments();
+    renderDepartmentsUI();
+    showToast('Departamento removido.');
+  });
+
   document.getElementById('btnSaveSettings').addEventListener('click', () => {
     const newWhats = document.getElementById('settingWhatsapp').value.trim();
+    const newCheckout = document.getElementById('settingCheckoutUrl').value.trim();
     const newPass = document.getElementById('settingNewPassword').value.trim();
     if (newWhats) settings.whatsapp = newWhats;
+    settings.checkoutUrl = newCheckout;
     if (newPass) settings.adminPassword = newPass;
     saveSettings();
     document.getElementById('settingNewPassword').value = '';
-    showToast('Configurações salvas!');
+    showToast('Configurações da loja salvas!');
   });
+
+  // Alternância Em Estoque / Por Pedido no Form Admin
+  document.getElementById('prodInStock').addEventListener('change', toggleStockQtyField);
 
   // Upload e URL de Múltiplas Fotos
   document.getElementById('prodFileUpload').addEventListener('change', async e => {
@@ -726,7 +1129,9 @@ function bindEvents() {
     const btn = e.target.closest('[data-admin-action]');
     if (!btn) return;
     const id = btn.dataset.id;
-    if (btn.dataset.adminAction === 'edit') {
+    if (btn.dataset.adminAction === 'star') {
+      toggleFeaturedProduct(id);
+    } else if (btn.dataset.adminAction === 'edit') {
       editProductInAdmin(id);
     } else if (btn.dataset.adminAction === 'delete') {
       deleteProductInAdmin(id);
